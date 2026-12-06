@@ -12,6 +12,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import express from "express";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { pkg } from "./lib/pkg.js";
 
 const DEFAULT_REMOTE_MCP_URL = "https://agents.debridge.com/mcp";
@@ -145,7 +146,9 @@ function startHttpProxy(url: string) {
       // Stream response body
       if (upstreamRes.body) {
         const readable = Readable.fromWeb(upstreamRes.body as never);
-        readable.pipe(res);
+        // pipeline() forwards a mid-stream failure (upstream drops, client aborts) to the
+        // catch below; a bare .pipe() would leave it as an uncaught stream error.
+        await pipeline(readable, res);
       } else {
         res.end();
       }
