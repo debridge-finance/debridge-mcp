@@ -10,6 +10,7 @@ import {
   ListResourceTemplatesRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { pkg } from "../src/lib/pkg.js";
+import { createProxyServer } from "../src/lib/stdio-proxy.js";
 
 /**
  * These tests verify the proxy wiring: a downstream MCP client talks to
@@ -23,7 +24,10 @@ import { pkg } from "../src/lib/pkg.js";
 function createFakeMcpd() {
   const server = new Server(
     { name: "fake-mcpd", version: "0.0.1" },
-    { capabilities: { tools: {}, resources: {} } },
+    {
+      capabilities: { tools: { listChanged: true }, resources: { subscribe: true, listChanged: true } },
+      instructions: "Use search_tokens before create_tx.",
+    },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -82,44 +86,6 @@ function createFakeMcpd() {
   return server;
 }
 
-function createProxyServer(upstreamClient: Client) {
-  const caps = upstreamClient.getServerCapabilities() ?? {};
-
-  const server = new Server(
-    { name: pkg.name, version: pkg.version },
-    {
-      capabilities: {
-        ...(caps.tools ? { tools: caps.tools } : {}),
-        ...(caps.resources ? { resources: caps.resources } : {}),
-      },
-    },
-  );
-
-  server.setRequestHandler(ListToolsRequestSchema, async (request) => {
-    return upstreamClient.listTools(request.params);
-  });
-
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    return upstreamClient.callTool(request.params);
-  });
-
-  if (caps.resources) {
-    server.setRequestHandler(ListResourcesRequestSchema, async (request) => {
-      return upstreamClient.listResources(request.params);
-    });
-
-    server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-      return upstreamClient.readResource(request.params);
-    });
-
-    server.setRequestHandler(ListResourceTemplatesRequestSchema, async (request) => {
-      return upstreamClient.listResourceTemplates(request.params);
-    });
-  }
-
-  return server;
-}
-
 describe("MCP proxy", () => {
   let fakeMcpd: Server;
   let upstreamClient: Client;
@@ -149,6 +115,16 @@ describe("MCP proxy", () => {
     await proxyServer.close();
     await upstreamClient.close();
     await fakeMcpd.close();
+  });
+
+  it("passes on the upstream instructions", () => {
+    expect(downstreamClient.getInstructions()).toBe("Use search_tokens before create_tx.");
+  });
+
+  it("advertises tools and resources without listChanged or subscribe, which it does not forward", () => {
+    expect(downstreamClient.getServerCapabilities()).toMatchObject({ tools: {}, resources: {} });
+    expect(downstreamClient.getServerCapabilities()?.tools?.listChanged).toBeUndefined();
+    expect(downstreamClient.getServerCapabilities()?.resources?.subscribe).toBeUndefined();
   });
 
   it("reports server info", () => {
