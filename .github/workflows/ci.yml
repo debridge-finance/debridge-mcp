@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test
@@ -11,39 +14,35 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.x'
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Versions agree (package.json, package-lock.json, server.json)
+        run: |
+          node -e '
+            const v = require("./package.json").version;
+            const lock = require("./package-lock.json");
+            const s = require("./server.json");
+            const all = { "package-lock.json": lock.version, "server.json version": s.version, "server.json package": s.packages[0].version };
+            const off = Object.entries(all).filter(([, x]) => x !== v);
+            if (off.length) { console.error(`package.json is ${v}, but`, Object.fromEntries(off)); process.exit(1); }'
+
+      - name: No high or critical advisories in runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
 
       - name: Run tests
         run: npm test
 
       - name: Build
         run: npm run build
-
-  lint:
-    name: TypeScript Check
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24.x'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: TypeScript check
-        run: npx tsc --noEmit

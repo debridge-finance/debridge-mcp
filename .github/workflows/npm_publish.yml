@@ -1,33 +1,42 @@
-name: CI
+name: Publish to npm
 
 on:
   release:
     types: [published]
 
+# npm trusted publishing (OIDC): no token. A maintainer adds this repository and workflow file as the trusted
+# publisher of @debridge-finance/debridge-mcp on npmjs.com before the first release that uses it.
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.x'
-          registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
       - name: Check release tag
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          VERSION=$(node -p "const ver=require('./package.json').version; ver.startsWith('v') ? ver : 'v' + ver")
-          TAG=${{ github.ref }}
-          TAG=${TAG#refs/tags/}
+          VERSION="v$(node -p "require('./package.json').version")"
           if [ "$VERSION" != "$TAG" ]; then
-            echo "Error: The release tag ($TAG) does not match the version ($VERSION) in package.json"
+            echo "Error: the release tag ($TAG) does not match the version ($VERSION) in package.json"
             exit 1
           fi
-      - run: npm ci
-        # env:
-        #   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN_READ }}
-      - run: npm run test
-      - run: npm run build --if-present
+      - name: Versions agree (package.json, package-lock.json, server.json)
+        run: |
+          node -e '
+            const v = require("./package.json").version;
+            const lock = require("./package-lock.json");
+            const s = require("./server.json");
+            const all = { "package-lock.json": lock.version, "server.json version": s.version, "server.json package": s.packages[0].version };
+            const off = Object.entries(all).filter(([, x]) => x !== v);
+            if (off.length) { console.error(`package.json is ${v}, but`, Object.fromEntries(off)); process.exit(1); }'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
       - run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN_PUBLISH }}
