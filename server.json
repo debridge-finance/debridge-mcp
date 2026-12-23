@@ -6,12 +6,12 @@
     "url": "https://github.com/debridge-finance/debridge-mcp",
     "source": "github"
   },
-  "version": "0.1.6",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@debridge-finance/debridge-mcp",
-      "version": "0.1.5",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       }

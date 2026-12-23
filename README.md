@@ -7,7 +7,7 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-8A2BE2?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJ3aGl0ZSI+PHBhdGggZD0iTTEyIDJMMiA3djEwbDEwIDUgMTAtNVY3TDEyIDJ6Ii8+PC9zdmc+)](https://registry.modelcontextprotocol.io/?q=io.github.debridge-finance%2Fdebridge-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![GitHub Stars](https://img.shields.io/github/stars/debridge-finance/debridge-mcp?style=flat&logo=github)](https://github.com/debridge-finance/debridge-mcp)
 
 [deBridge](https://debridge.com) MCP integration for AI agents — cross-chain and same-chain swaps, fee estimation, and trade execution across major blockchain networks.
@@ -211,7 +211,7 @@ Tools and resources are not implemented locally. They are dynamically discovered
 
 - **Stdio mode** (default): Opens a long-lived MCP client connection to the upstream MCPd via `StreamableHTTPClientTransport`. Creates a local `Server` with `StdioServerTransport` that mirrors the upstream capabilities and forwards `tools/list`, `tools/call`, `resources/list`, `resources/read`, and `resources/templates/list` to the upstream.
 
-- **HTTP mode** (`MCP_TRANSPORT=http`): Transparent HTTP reverse proxy via Express. Forwards raw JSON-RPC requests and SSE response streams to the upstream MCPd, passing through `Mcp-Session-Id` headers for session continuity.
+- **HTTP mode** (`MCP_TRANSPORT=http`): HTTP reverse proxy via Express. Forwards JSON-RPC requests and SSE response streams to the upstream MCPd with the Streamable HTTP headers only (`Accept`, `Content-Type`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, `Last-Event-Id`). It listens on `127.0.0.1` and refuses browser pages (any request with an `Origin` header) unless `ALLOWED_ORIGINS` lists them; on a loopback address it also checks the `Host` header against DNS rebinding. Bodies over `MAX_BODY_BYTES` get 413. `GET /health` answers 200 for health checks.
 
 #### npx (stdio)
 
@@ -264,10 +264,10 @@ OR add to `.cursor/mcp.json`:
 
 ```bash
 docker build -t debridge-mcp .
-docker run -p 3000:3000 debridge-mcp
+docker run -p 127.0.0.1:3000:3000 debridge-mcp
 ```
 
-Then connect your agent to `http://localhost:3000/mcp` using the Streamable HTTP configs above.
+Then connect your agent to `http://localhost:3000/mcp` using the Streamable HTTP configs above. The container runs as the `node` user, listens on all its interfaces and accepts the `Host` names `localhost`, `127.0.0.1` and `[::1]`; to reach it by another name, set `ALLOWED_HOSTS`.
 
 #### Environment Variables
 
@@ -276,7 +276,12 @@ Then connect your agent to `http://localhost:3000/mcp` using the Streamable HTTP
 | `REMOTE_MCP_URL` | `https://agents.debridge.com/mcp` | Remote MCP endpoint to proxy to |
 | `MCP_TRANSPORT` | `stdio` | Transport mode: `stdio` or `http` |
 | `PORT` | `3000` | HTTP listen port (HTTP mode only) |
-| `HOST` | `0.0.0.0` | HTTP listen host (HTTP mode only) |
+| `HOST` | `127.0.0.1` | HTTP listen host (HTTP mode only; the Docker image sets `0.0.0.0`) |
+| `ALLOWED_ORIGINS` | none | Comma-separated browser origins allowed to call the proxy (CORS); without it, requests carrying `Origin` get 403 (HTTP mode only) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` and the bound address on a loopback `HOST`, else unchecked | `Host` header names accepted, without scheme or port (HTTP mode only) |
+| `MAX_BODY_BYTES` | `1048576` | Largest request body forwarded (HTTP mode only) |
+
+`REMOTE_MCP_URL` must be `https`, or `http` to a loopback host (a local MCPd).
 
 ## Development
 

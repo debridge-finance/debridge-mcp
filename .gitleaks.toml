@@ -1,0 +1,19 @@
+# gitleaks: the default rules, plus one narrow allowlist.
+[extend]
+useDefault = true
+
+# The DevSecOps audit (DEV-6189) found 6 generic-api-key hits in tests/server.test.ts at de8da72d and at
+# dc20d19e (the same change on another branch). They are tokenIn/tokenOut values: public ERC-20 contract
+# addresses (USDC on Ethereum and Arbitrum, USDT0 on Arbitrum, a token on chain 4326). Nothing to rotate or
+# rewrite. Only these exact values in only these two commits are allowed; anything else in that file is reported.
+[[allowlists]]
+description = "Public token contract addresses in the removed tests/server.test.ts"
+condition = "AND"
+commits = ["de8da72d8a84ed2de1fbb533d87d0c6c53f71233", "dc20d19e890740f04c5a80c2395eb7f4c03f0bd2"]
+regexTarget = "match"
+regexes = [
+  '''(?i)0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48''',
+  '''(?i)0xaf88d065e77c8cc2239327c5edb3a432268e5831''',
+  '''(?i)0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9''',
+  '''(?i)0xfafddbb3fc7688494971a79cc65dca3ef82079e7''',
+]
