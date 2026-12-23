@@ -23,6 +23,23 @@ describe("settings", () => {
     ]);
   });
 
+  it("checks Host on every spelling of a loopback bind, and accepts the bound address itself", () => {
+    const usual = ["localhost", "127.0.0.1", "[::1]"];
+    for (const HOST of ["127.1", "2130706433", "0x7f.1", "0:0:0:0:0:0:0:1", "[::1]"]) {
+      expect(readSettings({ MCP_TRANSPORT: "http", HOST }).allowedHosts).toEqual(usual);
+    }
+    expect(readSettings({ MCP_TRANSPORT: "http", HOST: "[::1]" }).host).toBe("::1");
+    expect(readSettings({ MCP_TRANSPORT: "http", HOST: "127.0.0.2" }).allowedHosts).toEqual([...usual, "127.0.0.2"]);
+    expect(readSettings({ MCP_TRANSPORT: "http", HOST: "::ffff:127.0.0.1" }).allowedHosts).toEqual([...usual, "[::ffff:7f00:1]"]);
+    expect(readSettings({ MCP_TRANSPORT: "http", HOST: "127.0.0.2", ALLOWED_HOSTS: "127.0.0.2" }).allowedHosts).toEqual(["127.0.0.2"]);
+  });
+
+  it("takes ALLOWED_HOSTS as the SDK compares them and refuses a port or scheme", () => {
+    expect(readSettings({ MCP_TRANSPORT: "http", ALLOWED_HOSTS: "MCP.Example, ::1" }).allowedHosts).toEqual(["mcp.example", "[::1]"]);
+    expect(() => readSettings({ MCP_TRANSPORT: "http", ALLOWED_HOSTS: "localhost:3000" })).toThrow(/ALLOWED_HOSTS/);
+    expect(() => readSettings({ MCP_TRANSPORT: "http", ALLOWED_HOSTS: "https://mcp.example" })).toThrow(/ALLOWED_HOSTS/);
+  });
+
   it("takes ALLOWED_ORIGINS as exact origins and refuses * or garbage", () => {
     expect(readSettings({ MCP_TRANSPORT: "http", ALLOWED_ORIGINS: "https://a.example/, http://localhost:5173" }).allowedOrigins).toEqual([
       "https://a.example",
@@ -54,7 +71,7 @@ describe("stdio mode", () => {
 describe("REMOTE_MCP_URL", () => {
   it("accepts https anywhere and http only to a loopback host", () => {
     expect(upstreamUrl("https://agents.example/mcp").href).toBe("https://agents.example/mcp");
-    for (const ok of ["http://localhost:3001/mcp", "http://127.0.0.1/mcp", "http://127.8.0.1/mcp", "http://[::1]:3001/mcp"]) {
+    for (const ok of ["http://localhost:3001/mcp", "http://127.0.0.1/mcp", "http://127.8.0.1/mcp", "http://[::1]:3001/mcp", "http://[::ffff:7f00:1]/mcp"]) {
       expect(upstreamUrl(ok).href).toBe(ok);
     }
     for (const bad of ["http://agents.example/mcp", "http://0.0.0.0/mcp", "http://169.254.169.254/", "file:///etc/passwd", "ftp://x/"]) {

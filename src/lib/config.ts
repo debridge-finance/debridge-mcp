@@ -19,10 +19,47 @@ export interface Settings {
   maxBodyBytes: number;
 }
 
-/** localhost, 127.0.0.0/8 or [::1], as URL.hostname gives them. */
+/** localhost, 127.0.0.0/8, [::1] or 127.0.0.0/8 mapped into IPv6 ([::ffff:7f00:1]), as URL.hostname gives them. */
 export function isLoopback(hostname: string): boolean {
   const name = hostname.toLowerCase();
-  return name === "localhost" || name === "[::1]" || /^127(\.\d{1,3}){3}$/.test(name);
+  return (
+    name === "localhost" ||
+    name === "[::1]" ||
+    /^127(\.\d{1,3}){3}$/.test(name) ||
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(name)
+  );
+}
+
+/**
+ * A host as URL.hostname gives it, the form the SDK's Host check compares: lowercased, IPv6 in brackets, IPv4
+ * short forms spelled out (127.1, 2130706433 and 0x7f.1 are 127.0.0.1, as the socket binds them). Undefined
+ * when it is not a bare host: a port, path or scheme in it.
+ */
+function canonicalHost(raw: string): string | undefined {
+  const bracketed = raw.includes(":") && !raw.startsWith("[") ? `[${raw}]` : raw;
+  try {
+    const url = new URL(`http://${bracketed}`);
+    if (url.port || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return undefined;
+    return url.hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/** ALLOWED_HOSTS entries as the SDK compares them; a port or scheme in one would refuse every request, so it stops the start. */
+function hosts(raw: string | undefined): string[] {
+  return list(raw).map((entry) => {
+    const host = canonicalHost(entry);
+    if (!host) throw new Error(`ALLOWED_HOSTS has an invalid host name: ${entry} (names only, no scheme or port)`);
+    return host;
+  });
+}
+
+/** On a loopback bind: the usual loopback names and the bound address itself (HOST=127.0.0.2 answers to its own name). */
+function loopbackHosts(host: string): string[] | undefined {
+  const name = canonicalHost(host);
+  if (!name || !isLoopback(name)) return undefined;
+  return LOOPBACK_HOSTS.includes(name) ? [...LOOPBACK_HOSTS] : [...LOOPBACK_HOSTS, name];
 }
 
 /**
@@ -81,16 +118,16 @@ function origins(raw: string | undefined): string[] {
 export function readSettings(env: NodeJS.ProcessEnv): Settings {
   const transport = env.MCP_TRANSPORT === "http" ? "http" : "stdio";
   if (transport === "stdio") env = { REMOTE_MCP_URL: env.REMOTE_MCP_URL };
-  const host = env.HOST?.trim() || "127.0.0.1";
-  const hostname = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-  const allowedHosts = env.ALLOWED_HOSTS !== undefined ? list(env.ALLOWED_HOSTS) : undefined;
+  // listen() takes IPv6 without brackets: HOST=[::1] would fail with ENOTFOUND.
+  const host = (env.HOST?.trim() || "127.0.0.1").replace(/^\[(.*)\]$/, "$1");
+  const allowedHosts = hosts(env.ALLOWED_HOSTS);
   return {
     transport,
     upstream: upstreamUrl(env.REMOTE_MCP_URL),
     port: integer("PORT", env.PORT, 3000, 65535),
     host,
     allowedOrigins: origins(env.ALLOWED_ORIGINS),
-    allowedHosts: allowedHosts?.length ? allowedHosts : isLoopback(hostname) ? LOOPBACK_HOSTS : undefined,
+    allowedHosts: allowedHosts.length ? allowedHosts : loopbackHosts(host),
     maxBodyBytes: integer("MAX_BODY_BYTES", env.MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES, 64 * 1024 * 1024),
   };
 }

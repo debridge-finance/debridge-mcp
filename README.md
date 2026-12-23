@@ -278,7 +278,7 @@ Then connect your agent to `http://localhost:3000/mcp` using the Streamable HTTP
 | `PORT` | `3000` | HTTP listen port (HTTP mode only) |
 | `HOST` | `127.0.0.1` | HTTP listen host (HTTP mode only; the Docker image sets `0.0.0.0`) |
 | `ALLOWED_ORIGINS` | none | Comma-separated browser origins allowed to call the proxy (CORS); without it, requests carrying `Origin` get 403 (HTTP mode only) |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` on a loopback `HOST`, else unchecked | `Host` header names accepted (HTTP mode only) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` and the bound address on a loopback `HOST`, else unchecked | `Host` header names accepted, without scheme or port (HTTP mode only) |
 | `MAX_BODY_BYTES` | `1048576` | Largest request body forwarded (HTTP mode only) |
 
 `REMOTE_MCP_URL` must be `https`, or `http` to a loopback host (a local MCPd).
